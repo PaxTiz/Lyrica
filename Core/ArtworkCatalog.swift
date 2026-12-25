@@ -37,20 +37,15 @@ enum ArtworkCatalog {
     }
 
     private static func isSameSong(_ song: CatalogSong, _ track: Track) -> Bool {
-        let title = normalized(LyricsService.simplified(song.trackName ?? ""))
-        guard title == normalized(LyricsService.simplified(track.title)) else { return false }
+        let title = LyricsService.normalized(LyricsService.simplified(song.trackName ?? ""))
+        guard title == LyricsService.normalized(LyricsService.simplified(track.title)) else { return false }
         if track.duration > 0, let duration = song.trackTimeMillis, abs(duration / 1000 - track.duration) > 3 { return false }
-        let (left, right) = (normalized(song.artistName ?? ""), normalized(track.artist))
+        let (left, right) = (LyricsService.normalized(song.artistName ?? ""), LyricsService.normalized(track.artist))
         return !left.isEmpty && !right.isEmpty && (left.contains(right) || right.contains(left))
     }
 
     private static func isSameAlbum(_ song: CatalogSong, _ track: Track) -> Bool {
-        normalized(song.collectionName ?? "") == normalized(track.album)
-    }
-
-    private static func normalized(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-            .filter { $0.isLetter || $0.isNumber }
+        LyricsService.normalized(song.collectionName ?? "") == LyricsService.normalized(track.album)
     }
 
     private static func songs(at endpoint: String, _ query: [String: String]) async -> [CatalogSong] {

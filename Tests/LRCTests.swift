@@ -20,71 +20,50 @@ struct LRCTests {
         #expect(LRC.parse("[offset:+500]\n[00:02.00]Un").first?.time == 1.5)
     }
 
-    @Test func findsCurrentLine() {
-        let lines = LRC.parse("[00:01.00]A\n[00:02.00]B\n[00:03.00]C")
-        #expect(LRC.index(at: 0.5, in: lines) == nil)
-        #expect(LRC.index(at: 1, in: lines) == 0)
-        #expect(LRC.index(at: 2.9, in: lines) == 1)
-        #expect(LRC.index(at: 99, in: lines) == 2)
-        #expect(LRC.index(at: 1, in: []) == nil)
-    }
-
-    @Test func splitsLongLinesOnWords() {
-        #expect(LRC.chunks("Court", maxLength: 10) == ["Court"])
-        let text = "Celle-ci est nettement plus longue, pour voir où la barre des menus décide de couper"
-        let chunks = LRC.chunks(text, maxLength: 38)
-        #expect(chunks.joined(separator: " ") == text)
-        #expect(chunks.allSatisfy { $0.count <= 38 })
-    }
-
-    @Test func spreadsSegmentsOverDuration() {
-        let segments = LRC.segments("aaaa bbbb", start: 10, duration: 4, maxLength: 5)
-        #expect(segments == [TimedText(text: "aaaa", start: 10, end: 12), TimedText(text: "bbbb", start: 12, end: 14)])
-    }
-
-    @Test func splitsInHalvesOnWords() {
-        let halves = LRC.halves(of: TimedText(text: "un deux trois quatre", start: 0, end: 10), ratio: 0.45)
-        #expect(halves.map(\.text) == ["un deux", "trois quatre"])
-        #expect(halves[0].end == halves[1].start && halves[1].end == 10)
-        #expect(LRC.halves(of: TimedText(text: "Seul", start: 0, end: 1), ratio: 0.5).count == 1)
-    }
-
-    @Test func balancesChunks() {
-        #expect(LRC.chunks("Puis une autre qui suit la mesure", maxLength: 20) == ["Puis une autre qui", "suit la mesure"])
-    }
-
-    @Test func fillsByShortContiguousSteps() {
-        let steps = LRC.fillSteps(for: [
-            TimedText(text: "a", start: 0, end: 4), TimedText(text: "b", start: 4, end: 5),
-        ])
-        #expect(steps.first == FillStep(start: 0, fillTo: 0, duration: 0))
-        #expect(steps.last?.fillTo == 5)
-        #expect(steps.allSatisfy { $0.duration <= 1.8 })
-        for (step, next) in zip(steps, steps.dropFirst()) where step.duration > 0 {
-            #expect(abs(step.fillTo - next.start) < 0.001)
-        }
-    }
-
-    @Test func addsBreaksOnlyInLongGaps() {
-        let long = [LyricLine(time: 0, text: "Un vers"), LyricLine(time: 30, text: "Suite")]
-        #expect(LRC.insertingBreaks(in: long).map(\.text) == ["Un vers", "", "Suite"])
-        let short = [LyricLine(time: 0, text: "Un vers"), LyricLine(time: 4, text: "Suite")]
-        #expect(LRC.insertingBreaks(in: short) == short)
-    }
-
     @Test func simplifiesTitles() {
         #expect(LyricsService.simplified("Titre (feat. Quelqu'un)") == "Titre")
         #expect(LyricsService.simplified("Titre - Remastered 2011") == "Titre")
         #expect(LyricsService.simplified("Titre (Partie 2)") == "Titre (Partie 2)")
     }
+}
 
-    @Test func extrapolatesPositionOnlyWhilePlaying() {
-        let track = Track(title: "T", artist: "A", album: "", duration: 100)
-        let date = Date(timeIntervalSince1970: 0)
-        var snapshot = PlayerSnapshot(track: track, isPlaying: true, position: 10, date: date)
-        #expect(snapshot.position(at: date + 5) == 15)
-        #expect(snapshot.position(at: date + 500) == 100)
-        snapshot.isPlaying = false
-        #expect(snapshot.position(at: date + 5) == 10)
+struct LyricsfileTests {
+    private let source = """
+        version: '1.0'
+        metadata:
+          title: Titre
+        lines:
+        - text: C'est l'été
+          start_ms: 1000
+          end_ms: 2500
+          words:
+          - text: 'C''est '
+            start_ms: 1000
+          - text: l'é
+            start_ms: 1500
+          - text: "t\\u00e9"
+            start_ms: 1800
+        - text: 'Sans mots'
+          start_ms: 4000
+          end_ms: 5000
+        plain: |-
+          - text: piège
+        """
+
+    @Test func readsLinesAndWords() {
+        let lines = LyricLine.parse(source)
+        #expect(lines.map(\.text) == ["C'est l'été", "Sans mots"])
+        #expect(lines[0].time == 1 && lines[0].end == 2.5)
+        #expect(lines[0].words == [.init(text: "C'est ", time: 1), .init(text: "l'é", time: 1.5), .init(text: "té", time: 1.8)])
+        #expect(lines[1].words.isEmpty)
+    }
+
+    @Test func keepsSyllablesInTheSameWord() {
+        let timeline = Timeline(lines: LyricLine.parse(source), duration: 6, chunkLength: 20, rowLength: 30)
+        let line = timeline.cues[0].line
+        #expect(line.text == "C'est l'été")
+        #expect(line.tokens.count == 2)
+        #expect(line.parts.map(\.upTo) == [5, 9, 11])
+        #expect(line.parts.last?.end == 2.5)
     }
 }

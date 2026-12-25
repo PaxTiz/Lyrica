@@ -19,13 +19,15 @@ extension LyricsState {
 
 // MARK: - Karaoké
 
-/// Texte qui se remplit de gauche à droite pendant qu'il est chanté.
-/// Une `ProgressView` minutée serait plus simple, mais macOS 27.3 ne l'applique pas comme masque :
-/// l'app envoie donc des étapes, et SwiftUI anime le passage de l'une à l'autre.
+/// Texte qui se remplit de gauche à droite pendant qu'il est chanté, une bande par mot.
+/// Une mise à jour programme plusieurs mots à l'avance : chacun a son propre délai d'animation.
+/// (Une `ProgressView` minutée serait plus simple, mais macOS 27.3 ne l'applique pas comme masque.)
 struct KaraokeText: View {
     let segment: LyricsAttributes.Segment
+    let window: LyricsAttributes.Window
     let state: LyricsState
     let font: Font
+    let color: Color
     var minimumScale: CGFloat = 1
 
     var body: some View {
@@ -34,9 +36,8 @@ struct KaraokeText: View {
                 .foregroundStyle(.white.opacity(0.42))
                 .overlay {
                     label
-                        .foregroundStyle(state.accentColor)
-                        .mask(alignment: .leading) { Rectangle().scaleEffect(x: fraction, anchor: .leading) }
-                        .animation(.linear(duration: state.fillDuration), value: fraction)
+                        .foregroundStyle(color)
+                        .mask(alignment: .leading) { fill }
                 }
         } else {
             label.foregroundStyle(.white)
@@ -50,10 +51,30 @@ struct KaraokeText: View {
             .minimumScaleFactor(minimumScale)
     }
 
-    private var fraction: Double {
-        let elapsed = state.fillTo.timeIntervalSince(segment.start)
-        // Jamais tout à fait zéro : macOS ne créerait pas le masque et ne pourrait pas l'animer.
-        return min(max(elapsed / max(segment.end.timeIntervalSince(segment.start), 0.1), 0.01), 1)
+    private var fill: some View {
+        GeometryReader { geometry in
+            ForEach(segment.strips.indices, id: \.self) { index in
+                let strip = segment.strips[index]
+                let start = index == 0 ? 0 : CGFloat(segment.strips[index - 1][0]) / 1000 * geometry.size.width
+                let end = CGFloat(strip[0]) / 1000 * geometry.size.width
+                let isSung = strip[1] < window.until
+                Rectangle()
+                    // Jamais tout à fait zéro : macOS ne créerait pas le masque et ne pourrait pas l'animer.
+                    .scaleEffect(x: isSung ? 1 : 0.0005, anchor: .leading)
+                    .animation(animation(for: strip), value: isSung)
+                    // Léger débord, pour ne pas laisser de trait entre deux bandes.
+                    .frame(width: max(end - start, 0) + 0.5)
+                    .offset(x: start)
+            }
+        }
+    }
+
+    private func animation(for strip: [Int]) -> Animation {
+        guard state.isPlaying else { return .linear(duration: 0.1) }
+        // Un mot déjà commencé rattrape son retard : il finit à l'heure prévue, ou tout de suite.
+        let start = max(strip[1], window.from)
+        let end = max(strip[1] + strip[2], start + 60)
+        return .linear(duration: Double(end - start) / 1000).delay(Double(start - window.from) / 1000)
     }
 }
 
@@ -109,10 +130,13 @@ private struct CompactLine: View {
     let state: LyricsState
 
     var body: some View {
-        KaraokeText(segment: segment, state: state, font: compactFont, minimumScale: 0.75)
-            .opacity(state.isPlaying ? 1 : 0.6)
-            .id(segment)
-            .transition(.push(from: .bottom))
+        KaraokeText(
+            segment: segment, window: state.compactWindow, state: state,
+            font: compactFont, color: state.accentColor, minimumScale: 0.75
+        )
+        .opacity(state.isPlaying ? 1 : 0.6)
+        .id(segment.id)
+        .transition(.push(from: .bottom))
     }
 }
 
@@ -139,7 +163,7 @@ struct LyricsCard: View {
             songProgress
         }
         .foregroundStyle(.white)
-        .frame(width: 340)
+        .frame(width: 372)
     }
 
     private var songProgress: some View {
@@ -160,29 +184,44 @@ private struct LyricsLines: View {
     let state: LyricsState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if let previous = state.previous {
-                neighbour(previous, opacity: 0.28)
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(Array(state.previous.enumerated()), id: \.element.id) { position, row in
+                neighbour(row, opacity: position == state.previous.count - 1 ? 0.35 : 0.2)
             }
             VStack(alignment: .leading, spacing: 1) {
-                ForEach(state.current, id: \.self) { segment in
-                    KaraokeText(segment: segment, state: state, font: .system(size: 22, weight: .bold), minimumScale: 0.7)
+                ForEach(state.current) { segment in
+                    KaraokeText(
+                        segment: segment, window: state.currentWindow, state: state,
+                        font: .system(size: 22, weight: .bold), color: .white, minimumScale: 0.7
+                    )
                 }
             }
+            .padding(.vertical, 2)
             .id(state.currentID)
             .transition(.push(from: .bottom))
             ForEach(Array(state.next.enumerated()), id: \.element.id) { position, row in
-                neighbour(row, opacity: position == 0 ? 0.5 : 0.28)
+                neighbour(row, opacity: max(0.6 - Double(position) * 0.04, 0.35))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Hauteur fixe : la fenêtre ne change pas de taille à chaque vers.
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
+        .mask {
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: state.isSynced ? 16 : 0)
+            }
+        }
     }
+
+    private var height: CGFloat? { state.isSynced ? 292 : nil }
 
     private func neighbour(_ row: LyricsAttributes.Row, opacity: Double) -> some View {
         Text(row.text)
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white.opacity(opacity))
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .id(row.id)
             .transition(.push(from: .bottom))
     }
@@ -200,7 +239,7 @@ struct ArtworkBackdrop: View {
                     .resizable()
                     .interpolation(.high)
                     .saturation(1.3)
-                Color.black.opacity(0.35)
+                Color.black.opacity(0.5)
             }
         }
     }

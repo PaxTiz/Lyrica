@@ -16,6 +16,10 @@ struct MenuBarLabel: View {
 struct MenuContent: View {
     @Bindable var engine: LyricsEngine
 
+    private static func format(_ offset: TimeInterval) -> String {
+        "\(offset.formatted(.number.precision(.fractionLength(1...2)).sign(strategy: .always(includingZero: false)))) s"
+    }
+
     var body: some View {
         if let track = engine.track {
             Text(track.title)
@@ -40,10 +44,20 @@ struct MenuContent: View {
             ForEach(CompactWidth.allCases) { Text($0.label).tag($0) }
         }
         .disabled(!engine.displayMode.showsActivity)
-        Menu("Synchronisation : \(engine.leadTime.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))) s") {
-            Button("Paroles plus tôt") { engine.leadTime += 0.2 }
-            Button("Paroles plus tard") { engine.leadTime -= 0.2 }
-            Button("Réinitialiser") { engine.leadTime = LyricsEngine.defaultLeadTime }
+        Menu("Synchronisation") {
+            Section("Ce morceau : \(Self.format(engine.songOffset))") {
+                Button("Caler sur le vers qui commence maintenant") { engine.alignToLineStartingNow() }
+                    .disabled(!engine.isPlaying)
+                Button("Paroles plus tôt") { engine.adjustSong(by: 0.1) }
+                Button("Paroles plus tard") { engine.adjustSong(by: -0.1) }
+                Button("Réinitialiser") { engine.resetSong() }
+            }
+            .disabled(!engine.canAdjustSong)
+            Section("Tous les morceaux : \(Self.format(engine.globalOffset))") {
+                Button("Paroles plus tôt") { engine.globalOffset += 0.1 }
+                Button("Paroles plus tard") { engine.globalOffset -= 0.1 }
+                Button("Réinitialiser") { engine.globalOffset = 0 }
+            }
         }
         Button("Rechercher à nouveau les paroles") { engine.reloadLyrics() }
             .disabled(engine.track == nil)

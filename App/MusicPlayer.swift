@@ -13,23 +13,22 @@ final class MusicPlayer: PlayerSource {
     private var notifiedTrack: Track?
     private var observer: (any NSObjectProtocol)?
 
-    private let stateScript = NSAppleScript(source: """
+    /// La position est demandée en premier et seule avec l'état : la réponse arrive en 20 ms environ,
+    /// contre plus de 100 avec les informations du morceau.
+    private let readingScript = NSAppleScript(source: """
         with timeout of 3 seconds
             tell application id "com.apple.Music"
-                set theState to "stopped"
-                if player state is playing then set theState to "playing"
-                if player state is paused then set theState to "paused"
-                set thePosition to 0
-                try
-                    set thePosition to (player position) as real
-                end try
-                set theResult to {theState, thePosition}
-                try
-                    set theTrack to current track
-                    set theResult to theResult & {name of theTrack, artist of theTrack, album of theTrack, duration of theTrack}
-                end try
-                return theResult
+                set thePosition to player position
+                if player state is playing then return {"playing", thePosition}
+                if player state is paused then return {"paused", thePosition}
+                return {"stopped", 0}
             end tell
+        end timeout
+        """)
+
+    private let trackScript = NSAppleScript(source: """
+        with timeout of 3 seconds
+            tell application id "com.apple.Music" to tell current track to return {name, artist, album, duration}
         end timeout
         """)
 
@@ -70,26 +69,26 @@ final class MusicPlayer: PlayerSource {
         return isAuthorized || status == OSStatus(procNotFound)
     }
 
-    func snapshot() -> PlayerSnapshot? {
-        guard isRunning, isAuthorized, let result = run(stateScript), result.numberOfItems >= 2 else { return nil }
-        let state = result.atIndex(1)?.stringValue
-        guard state == "playing" || state == "paused" else { return nil }
+    func reading() -> PlaybackReading? {
+        guard isRunning, isAuthorized else { return nil }
+        let before = Date.now
+        guard let result = run(readingScript), result.numberOfItems == 2,
+              let state = result.atIndex(1)?.stringValue, state != "stopped",
+              let position = result.atIndex(2)?.doubleValue else { return nil }
+        // La position est relevée pendant le premier des deux échanges avec Musique.
+        let elapsed = Date.now.timeIntervalSince(before)
+        return PlaybackReading(isPlaying: state == "playing", position: position, date: before + elapsed / 4)
+    }
 
-        var track = notifiedTrack
-        if result.numberOfItems >= 6, let title = result.atIndex(3)?.stringValue, !title.isEmpty {
-            track = Track(
-                title: title,
-                artist: result.atIndex(4)?.stringValue ?? "",
-                album: result.atIndex(5)?.stringValue ?? "",
-                duration: result.atIndex(6)?.doubleValue ?? 0
-            )
-        }
-        guard let track else { return nil }
-        return PlayerSnapshot(
-            track: track,
-            isPlaying: state == "playing",
-            position: result.atIndex(2)?.doubleValue ?? 0,
-            date: .now
+    func currentTrack() -> Track? {
+        guard isRunning, isAuthorized else { return nil }
+        guard let result = run(trackScript), result.numberOfItems == 4,
+              let title = result.atIndex(1)?.stringValue, !title.isEmpty else { return notifiedTrack }
+        return Track(
+            title: title,
+            artist: result.atIndex(2)?.stringValue ?? "",
+            album: result.atIndex(3)?.stringValue ?? "",
+            duration: result.atIndex(4)?.doubleValue ?? 0
         )
     }
 
