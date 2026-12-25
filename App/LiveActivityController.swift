@@ -2,59 +2,54 @@ import ActivityKit
 import AppKit
 import Observation
 
-// Apple ne déclare pas Activity comme Sendable, alors que ses méthodes async s'exécutent hors du
-// fil principal. L'app n'y accède que depuis LiveActivityController, donc sans accès concurrent.
+// Apple does not mark Activity as Sendable, although its async methods run off the main thread.
+// Only LiveActivityController uses it, so there is no concurrent access.
 extension Activity: @retroactive @unchecked Sendable {}
 
-/// Démarre, met à jour et termine l'unique activité en direct de l'app.
 @MainActor @Observable
 final class LiveActivityController {
-    typealias State = LyricsAttributes.ContentState
-
     private(set) var problem: String?
 
     @ObservationIgnored private var activity: Activity<LyricsAttributes>?
-    @ObservationIgnored private var lastState: State?
-    @ObservationIgnored private var blocked = false
-    @ObservationIgnored private var pending: State??
+    @ObservationIgnored private var state: LyricsState?
+    @ObservationIgnored private var needsUpdate = false
+    @ObservationIgnored private var isBlocked = false
     @ObservationIgnored private var worker: Task<Void, Never>?
 
-    /// Affiche `state`, ou retire l'activité si `nil`. Seul le dernier état demandé compte.
-    func show(_ state: State?) {
-        let state = state?.fittingSizeLimit()
-        guard state != lastState else { return }
-        lastState = state
-        pending = .some(state)
-        guard worker == nil else { return }
+    func show(_ newState: LyricsState?) {
+        let newState = newState?.fittingSizeLimit()
+        if newState != state {
+            state = newState
+            needsUpdate = true
+        }
+        guard needsUpdate, worker == nil else { return }
         worker = Task {
-            while let next = pending {
-                pending = nil
-                await apply(next)
+            while needsUpdate {
+                needsUpdate = false
+                await apply(state)
             }
             worker = nil
         }
     }
 
-    /// Autorise une nouvelle tentative après un refus ou une fermeture par l'utilisateur.
     func allowRestart() {
-        blocked = false
-        lastState = nil
+        isBlocked = false
+        needsUpdate = true
     }
 
     func endNow() async {
-        pending = nil
+        needsUpdate = false
         await worker?.value
         await end()
     }
 
-    /// Termine les activités laissées par une exécution précédente (plantage, arrêt forcé).
     func endLeftovers() async {
         for leftover in Activity<LyricsAttributes>.activities {
             await leftover.end(nil, dismissalPolicy: .immediate)
         }
     }
 
-    private func apply(_ state: State?) async {
+    private func apply(_ state: LyricsState?) async {
         guard let state else { return await end() }
         let content = ActivityContent(state: state, staleDate: nil)
 
@@ -64,39 +59,38 @@ final class LiveActivityController {
                 await activity.update(content)
                 return
             case .dismissed:
-                // Fermée à la main : on attend le prochain morceau.
-                self.activity = nil
-                blocked = true
+                // Closed by the user: wait for the next song.
+                isBlocked = true
             case .ended:
-                // Limite de durée atteinte : on en recrée une.
-                self.activity = nil
+                break
             @unknown default:
-                self.activity = nil
+                break
             }
+            self.activity = nil
         }
-        if !blocked { await start(content) }
+        if !isBlocked { await start(content) }
     }
 
-    private func start(_ content: ActivityContent<State>) async {
+    private func start(_ content: ActivityContent<LyricsState>) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            blocked = true
-            problem = "Activités en direct désactivées dans Réglages Système"
+            isBlocked = true
+            problem = "Live Activities are turned off in System Settings"
             return
         }
-        // macOS n'accepte une nouvelle activité que d'une app « au premier plan », ce qu'une app
-        // sans fenêtre n'est jamais. Une fenêtre visible suffit, même transparente et sans focus.
+        // macOS only accepts new activities from foreground apps, which an app without windows never is.
+        // A visible window is enough, even if it is transparent and not focused.
         let window = Self.makeForegroundWindow()
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
 
         var failure: any Error = ActivityAuthorizationError.visibility
         for _ in 0..<10 {
-            // Le système met un instant à constater que la fenêtre est visible.
+            // The system takes a moment to notice the window.
             try? await Task.sleep(for: .milliseconds(150))
             do {
                 activity = try Activity.request(attributes: LyricsAttributes(), content: content, pushType: nil)
                 problem = nil
-                log.info("Activité démarrée")
+                log.info("Activity started")
                 return
             } catch ActivityAuthorizationError.visibility {
                 continue
@@ -105,9 +99,15 @@ final class LiveActivityController {
                 break
             }
         }
-        blocked = true
-        problem = "Activité refusée : \(failure.localizedDescription)"
-        log.error("Activité refusée : \(String(describing: failure), privacy: .public)")
+        isBlocked = true
+        problem = "Live Activity refused: \(failure.localizedDescription)"
+        log.error("Activity refused: \(String(describing: failure), privacy: .public)")
+    }
+
+    private func end() async {
+        let ending = activity
+        activity = nil
+        await ending?.end(nil, dismissalPolicy: .immediate)
     }
 
     private static func makeForegroundWindow() -> NSPanel {
@@ -122,11 +122,5 @@ final class LiveActivityController {
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         return panel
-    }
-
-    private func end() async {
-        let ending = activity
-        activity = nil
-        await ending?.end(nil, dismissalPolicy: .immediate)
     }
 }

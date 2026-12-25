@@ -34,15 +34,15 @@ open /Applications/MenuBarLyrics.app --args --demo
 
 ## Settings
 
-Click the speech bubble icon in the menu bar. The app's interface is in French.
+Click the speech bubble icon in the menu bar.
 
 | Setting | Effect |
 | --- | --- |
-| Affichage (display) | Live Activity, plain text in the menu bar, or both |
-| Largeur de l'activité (activity width) | "Compacte" with artwork, or "Large" (wide) with more text and no artwork |
-| Synchronisation → Ce morceau (this song) | Shifts the current song by 0.1 s steps, or aligns it with the line you hear starting. Remembered for each song |
-| Synchronisation → Tous les morceaux (all songs) | Same shift for every song, for example with Bluetooth headphones |
-| Rechercher à nouveau les paroles (search again) | Looks up the lyrics again for the current song |
+| Display | Live Activity, plain text in the menu bar, or both |
+| Activity Width | "Compact" with artwork, or "Wide" with more text and no artwork |
+| Sync → This Song | Shifts the current song by 0.1 s steps, or aligns it with the line you hear starting. Remembered for each song |
+| Sync → All Songs | Same shift for every song, for example with Bluetooth headphones |
+| Search for Lyrics Again | Looks up the lyrics again for the current song |
 
 ## Troubleshooting
 
@@ -51,8 +51,7 @@ Click the speech bubble icon in the menu bar. The app's interface is in French.
 - **Access to Music denied:** System Settings → Privacy & Security → Automation. macOS may ask again after
   a rebuild, because the app is signed locally.
 - **Duplicate Apple Music activity:** turn it off in System Settings → Menu Bar.
-- **Lyrics out of sync:** when a line starts, click Synchronisation → "Caler sur le vers qui commence
-  maintenant" (align with the line starting now).
+- **Lyrics out of sync:** when a line starts, click Sync → "Align with the Line Starting Now".
 - **Wrong lyrics stuck in the cache:** delete `~/Library/Caches/MenuBarLyrics`.
 
 ## Limitations

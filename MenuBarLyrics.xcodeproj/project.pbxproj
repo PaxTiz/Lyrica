@@ -197,10 +197,10 @@
 				LastUpgradeCheck = 2730;
 			};
 			buildConfigurationList = 4C5952000000000000000020;
-			developmentRegion = fr;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				fr,
+				en,
 				Base,
 			);
 			mainGroup = 4C5952000000000000000010;

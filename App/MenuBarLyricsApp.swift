@@ -24,13 +24,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.start()
     }
 
-    /// Un clic sur l'activité en direct ouvre l'app via son URL : on renvoie vers Musique.
+    /// Clicking the Live Activity opens the app's URL: show Music instead.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MusicPlayer.bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 
-    /// Sans cela, l'activité resterait affichée après la fermeture de l'app.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
             await engine.stop()

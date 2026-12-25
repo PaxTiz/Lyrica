@@ -1,6 +1,5 @@
 import AppKit
 
-/// Lit l'état de l'app Musique : AppleScript pour la position, notification système pour les changements.
 @MainActor
 final class MusicPlayer: PlayerSource {
     nonisolated static let bundleID = "com.apple.Music"
@@ -9,12 +8,11 @@ final class MusicPlayer: PlayerSource {
     let embeddedLyrics: String? = nil
 
     private var isAuthorized = false
-    /// Secours pour les titres en streaming, qu'AppleScript ne décrit pas toujours.
+    /// Fallback for streamed songs, which AppleScript cannot always describe.
     private var notifiedTrack: Track?
     private var observer: (any NSObjectProtocol)?
 
-    /// La position est demandée en premier et seule avec l'état : la réponse arrive en 20 ms environ,
-    /// contre plus de 100 avec les informations du morceau.
+    /// Kept separate from the song details: it answers in about 20 ms, instead of more than 100.
     private let readingScript = NSAppleScript(source: """
         with timeout of 3 seconds
             tell application id "com.apple.Music"
@@ -43,45 +41,41 @@ final class MusicPlayer: PlayerSource {
             forName: Notification.Name("com.apple.Music.playerInfo"), object: nil, queue: .main
         ) { [weak self] notification in
             let info = notification.userInfo
-            let title = info?["Name"] as? String
-            let artist = info?["Artist"] as? String
-            let album = info?["Album"] as? String
-            let milliseconds = (info?["Total Time"] as? NSNumber)?.doubleValue
+            let track = (info?["Name"] as? String).map {
+                Track(
+                    title: $0,
+                    artist: info?["Artist"] as? String ?? "",
+                    album: info?["Album"] as? String ?? "",
+                    duration: ((info?["Total Time"] as? NSNumber)?.doubleValue ?? 0) / 1000
+                )
+            }
             MainActor.assumeIsolated {
-                self?.notifiedTrack = title.map {
-                    Track(title: $0, artist: artist ?? "", album: album ?? "", duration: (milliseconds ?? 0) / 1000)
-                }
+                self?.notifiedTrack = track
                 self?.onChange?()
             }
         }
-    }
-
-    // AppleScript lancerait Musique si elle était fermée : toujours vérifier avant.
-    private var isRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty
     }
 
     func prepare() async -> Bool {
         guard isRunning, !isAuthorized else { return true }
         let status = await Task.detached { Self.requestAutomationPermission() }.value
         isAuthorized = status == noErr
-        // Musique peut s'être fermée entre-temps : ce n'est pas un refus.
+        // Music may have quit in the meantime, which is not a denial.
         return isAuthorized || status == OSStatus(procNotFound)
     }
 
     func reading() -> PlaybackReading? {
-        guard isRunning, isAuthorized else { return nil }
         let before = Date.now
         guard let result = run(readingScript), result.numberOfItems == 2,
               let state = result.atIndex(1)?.stringValue, state != "stopped",
               let position = result.atIndex(2)?.doubleValue else { return nil }
-        // La position est relevée pendant le premier des deux échanges avec Musique.
+        // The script exchanges two messages with Music, and the position is read during the first one.
         let elapsed = Date.now.timeIntervalSince(before)
         return PlaybackReading(isPlaying: state == "playing", position: position, date: before + elapsed / 4)
     }
 
     func currentTrack() -> Track? {
-        guard isRunning, isAuthorized else { return nil }
+        guard canRunScripts else { return nil }
         guard let result = run(trackScript), result.numberOfItems == 4,
               let title = result.atIndex(1)?.stringValue, !title.isEmpty else { return notifiedTrack }
         return Track(
@@ -93,21 +87,28 @@ final class MusicPlayer: PlayerSource {
     }
 
     func artwork() -> Data? {
-        guard isRunning, isAuthorized else { return nil }
-        return run(artworkScript)?.data
+        run(artworkScript)?.data
     }
 
+    private var isRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty
+    }
+
+    /// AppleScript would launch Music if it were closed.
+    private var canRunScripts: Bool { isAuthorized && isRunning }
+
     private func run(_ script: NSAppleScript?) -> NSAppleEventDescriptor? {
+        guard canRunScripts else { return nil }
         var error: NSDictionary?
         let result = script?.executeAndReturnError(&error)
         if let error {
-            log.debug("AppleScript : \(error, privacy: .public)")
+            log.debug("AppleScript: \(error, privacy: .public)")
             return nil
         }
         return result
     }
 
-    /// Bloque jusqu'à la réponse à la demande d'autorisation : à appeler hors du fil principal.
+    /// Blocks until the user answers, so it must not be called on the main thread.
     nonisolated private static func requestAutomationPermission() -> OSStatus {
         let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
         guard let descriptor = target.aeDesc else { return OSStatus(procNotFound) }

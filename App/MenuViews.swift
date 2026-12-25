@@ -16,55 +16,58 @@ struct MenuBarLabel: View {
 struct MenuContent: View {
     @Bindable var engine: LyricsEngine
 
-    private static func format(_ offset: TimeInterval) -> String {
-        "\(offset.formatted(.number.precision(.fractionLength(1...2)).sign(strategy: .always(includingZero: false)))) s"
-    }
-
     var body: some View {
         if let track = engine.track {
             Text(track.title)
             Text(track.artist)
         }
-        Text(engine.statusText)
+        Text(engine.status.label)
         if let problem = engine.activityProblem {
             Text(problem)
         }
         if engine.needsAutomationPermission {
-            Button("Autoriser l'accès à Musique…") {
+            Button("Allow Access to Music…") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
             }
         }
 
         Divider()
 
-        Picker("Affichage", selection: $engine.displayMode) {
+        Picker("Display", selection: $engine.displayMode) {
             ForEach(DisplayMode.allCases) { Text($0.label).tag($0) }
         }
-        Picker("Largeur de l'activité", selection: $engine.compactWidth) {
+        Picker("Activity Width", selection: $engine.compactWidth) {
             ForEach(CompactWidth.allCases) { Text($0.label).tag($0) }
         }
         .disabled(!engine.displayMode.showsActivity)
-        Menu("Synchronisation") {
-            Section("Ce morceau : \(Self.format(engine.songOffset))") {
-                Button("Caler sur le vers qui commence maintenant") { engine.alignToLineStartingNow() }
+        Menu("Sync") {
+            Section("This Song: \(Self.format(engine.songOffset))") {
+                Button("Align with the Line Starting Now") { engine.alignWithLineStartingNow() }
                     .disabled(!engine.isPlaying)
-                Button("Paroles plus tôt") { engine.adjustSong(by: 0.1) }
-                Button("Paroles plus tard") { engine.adjustSong(by: -0.1) }
-                Button("Réinitialiser") { engine.resetSong() }
+                Button("Show Lyrics Earlier") { engine.adjustSongOffset(by: 0.1) }
+                Button("Show Lyrics Later") { engine.adjustSongOffset(by: -0.1) }
+                Button("Reset") { engine.resetSongOffset() }
             }
-            .disabled(!engine.canAdjustSong)
-            Section("Tous les morceaux : \(Self.format(engine.globalOffset))") {
-                Button("Paroles plus tôt") { engine.globalOffset += 0.1 }
-                Button("Paroles plus tard") { engine.globalOffset -= 0.1 }
-                Button("Réinitialiser") { engine.globalOffset = 0 }
+            .disabled(!engine.status.isSynced)
+            Section("All Songs: \(Self.format(engine.globalOffset))") {
+                Button("Show Lyrics Earlier") { engine.globalOffset += 0.1 }
+                Button("Show Lyrics Later") { engine.globalOffset -= 0.1 }
+                Button("Reset") { engine.globalOffset = 0 }
             }
         }
-        Button("Rechercher à nouveau les paroles") { engine.reloadLyrics() }
+        Button("Search for Lyrics Again") { engine.reloadLyrics() }
             .disabled(engine.track == nil)
 
         Divider()
 
-        Button("Quitter") { NSApp.terminate(nil) }
+        Button("Quit") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
+    }
+
+    private static func format(_ offset: TimeInterval) -> String {
+        let style = FloatingPointFormatStyle<Double>.number
+            .precision(.fractionLength(1...2))
+            .sign(strategy: .always(includingZero: false))
+        return "\(offset.formatted(style)) s"
     }
 }

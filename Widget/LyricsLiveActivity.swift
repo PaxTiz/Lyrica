@@ -10,13 +10,13 @@ struct LyricsWidgetBundle: WidgetBundle {
 }
 
 struct LyricsLiveActivity: Widget {
-    static let openURL = URL(string: "menubarlyrics://open")
+    private static let openURL = URL(string: "menubarlyrics://open")
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LyricsAttributes.self) { context in
             LyricsCard(state: context.state)
                 .padding(16)
-                .background { ArtworkBackdrop(state: context.state) }
+                .background { ArtworkBackdrop(artwork: context.state.artwork) }
                 .activityBackgroundTint(.black)
                 .environment(\.colorScheme, .dark)
                 .widgetURL(Self.openURL)

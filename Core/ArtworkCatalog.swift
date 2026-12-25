@@ -1,7 +1,6 @@
 import Foundation
 
-/// Titre du catalogue Apple, tel que renvoyé par l'API iTunes.
-struct CatalogSong: Decodable, Equatable, Sendable {
+struct CatalogSong: Decodable, Equatable {
     var trackName: String?
     var artistName: String?
     var collectionName: String?
@@ -9,15 +8,14 @@ struct CatalogSong: Decodable, Equatable, Sendable {
     var artworkUrl100: URL?
 }
 
-/// Trouve la pochette d'un titre en streaming : Musique n'en fournit pas pour ceux-là.
 enum ArtworkCatalog {
     static func artworkURL(for track: Track, country: String) async -> URL? {
-        let term = "\(track.artist) \(LyricsService.simplified(track.title))"
+        let term = "\(track.artist) \(track.title.simplifiedTitle)"
         var songs = await songs(at: "search", ["term": term, "entity": "song", "limit": "25", "country": country])
         if let match = bestMatch(for: track, in: songs), isSameAlbum(match, track) { return match.artworkUrl100 }
 
-        // L'API de recherche ignore une partie du catalogue en streaming. La recherche du site
-        // Apple Music est complète : on y prend les identifiants, que l'API sait ensuite décrire.
+        // The search API misses part of the streaming catalog. The Apple Music website finds everything,
+        // and the API can then look up the IDs found there.
         let ids = await webSongIDs(term: term, country: country)
         if !ids.isEmpty {
             songs += await Self.songs(at: "lookup", ["id": ids.joined(separator: ","), "country": country])
@@ -25,7 +23,6 @@ enum ArtworkCatalog {
         return bestMatch(for: track, in: songs)?.artworkUrl100
     }
 
-    /// Le même enregistrement, de préférence sur le même album. `nil` plutôt qu'un autre morceau.
     static func bestMatch(for track: Track, in songs: [CatalogSong]) -> CatalogSong? {
         let candidates = songs.filter { isSameSong($0, track) && $0.artworkUrl100 != nil }
         return candidates.first { isSameAlbum($0, track) } ?? candidates.first
@@ -37,15 +34,15 @@ enum ArtworkCatalog {
     }
 
     private static func isSameSong(_ song: CatalogSong, _ track: Track) -> Bool {
-        let title = LyricsService.normalized(LyricsService.simplified(song.trackName ?? ""))
-        guard title == LyricsService.normalized(LyricsService.simplified(track.title)) else { return false }
+        let title = (song.trackName ?? "").simplifiedTitle.comparisonKey
+        guard title == track.title.simplifiedTitle.comparisonKey else { return false }
         if track.duration > 0, let duration = song.trackTimeMillis, abs(duration / 1000 - track.duration) > 3 { return false }
-        let (left, right) = (LyricsService.normalized(song.artistName ?? ""), LyricsService.normalized(track.artist))
+        let (left, right) = ((song.artistName ?? "").comparisonKey, track.artist.comparisonKey)
         return !left.isEmpty && !right.isEmpty && (left.contains(right) || right.contains(left))
     }
 
     private static func isSameAlbum(_ song: CatalogSong, _ track: Track) -> Bool {
-        LyricsService.normalized(song.collectionName ?? "") == LyricsService.normalized(track.album)
+        (song.collectionName ?? "").comparisonKey == track.album.comparisonKey
     }
 
     private static func songs(at endpoint: String, _ query: [String: String]) async -> [CatalogSong] {
@@ -60,10 +57,7 @@ enum ArtworkCatalog {
     }
 
     private static func fetch(_ address: String, _ query: [String: String]) async -> Data? {
-        var components = URLComponents(string: address)!
-        components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        components.percentEncodedQuery = components.percentEncodedQuery?.replacing("+", with: "%2B")
-        guard let (data, response) = try? await URLSession.shared.data(from: components.url!),
+        guard let (data, response) = try? await URLSession.shared.data(from: URL(string: address, query: query)),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
     }

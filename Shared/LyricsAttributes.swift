@@ -1,71 +1,89 @@
 import ActivityKit
 import Foundation
 
-/// Données échangées entre l'app et l'extension widget.
-/// ActivityKit limite l'ensemble (attributs + état) à 4 Ko.
-/// Les horaires sont en millisecondes depuis le début du morceau.
+typealias LyricsState = LyricsAttributes.ContentState
+
+/// Data sent by the app to the widget extension, limited to 4 KB by ActivityKit.
+/// Times are in milliseconds from the start of the song.
 struct LyricsAttributes: ActivityAttributes {
-    /// Texte rempli par bandes successives, une par mot ou syllabe.
-    struct Segment: Codable, Hashable, Sendable, Identifiable {
-        /// Horaire d'apparition : unique et stable d'une mise à jour à l'autre.
+    struct Segment: Codable, Hashable, Identifiable {
         var id: Int
         var text: String
-        /// `[position de fin en millièmes de la largeur, début, durée]`
-        var strips: [[Int]]
+        var strips: [Strip]
     }
 
-    /// Vers voisin de celui qui est chanté. `id` est son rang dans le morceau.
-    struct Row: Codable, Hashable, Sendable, Identifiable {
+    /// `end` is where the strip stops, in thousandths of the text width.
+    struct Strip: Hashable {
+        var end: Int
+        var start: Int
+        var duration: Int
+    }
+
+    struct Row: Codable, Hashable, Identifiable {
         var id: Int
         var text: String
     }
 
-    /// Les bandes qui commencent avant `until` sont animées, avec un délai compté depuis `from`.
-    struct Window: Codable, Hashable, Sendable {
-        var from: Int
-        var until: Int
+    /// Strips that start before `until` are animated, with a delay counted from `from`.
+    struct Window: Codable, Hashable {
+        var from = 0
+        var until = 0
     }
 
-    struct ContentState: Codable, Hashable, Sendable {
+    struct ContentState: Codable, Hashable {
         var title: String
         var artist: String
-        /// Miniature JPEG très compressée, transportée dans l'état pour éviter un App Group.
+        /// Tiny JPEG, sent with the state because sharing files would require an App Group.
         var artwork: Data?
-        /// Couleur dominante de la pochette, en 0xRRGGBB.
+        /// Main color of the artwork, as 0xRRGGBB.
         var accent: UInt32?
 
-        var previous: [Row]
-        var currentID: Int
-        /// Vers en cours, découpé en lignes pour la vue étendue.
+        var previous: [Row] = []
+        var currentID = -1
         var current: [Segment]
-        var currentWindow: Window
-        var next: [Row]
-        /// Barre des menus : un segment (zone droite) ou deux (à cheval sur les deux zones).
+        var currentWindow = Window()
+        var next: [Row] = []
+        /// Menu bar text: one segment, or two when it spans both compact regions.
         var compact: [Segment]
-        var compactWindow: Window
-        /// `false` quand il n'y a rien à chanter : le texte s'affiche alors sans remplissage.
-        var isSynced: Bool
+        var compactWindow = Window()
+        var isSynced = false
 
         var start: Date
         var end: Date
-        /// Moment de la mise en pause, ou `nil` pendant la lecture.
         var pausedAt: Date?
     }
 }
 
-extension LyricsAttributes.ContentState {
-    static let maxEncodedBytes = 3_700
+/// Encoded as an array, because field names would use too much of the 4 KB.
+extension LyricsAttributes.Strip: Codable {
+    init(from decoder: any Decoder) throws {
+        var values = try decoder.unkeyedContainer()
+        end = try values.decode(Int.self)
+        start = try values.decode(Int.self)
+        duration = try values.decode(Int.self)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var values = encoder.unkeyedContainer()
+        try values.encode(end)
+        try values.encode(start)
+        try values.encode(duration)
+    }
+}
+
+extension LyricsState {
+    private static let maxEncodedBytes = 3_700
+    private static let maxTextLength = 80
 
     var isPlaying: Bool { pausedAt == nil }
 
-    /// Raccourcit les textes, puis retire les vers les plus lointains, et en dernier recours la pochette.
     func fittingSizeLimit() -> Self {
         func shortened(_ rows: [LyricsAttributes.Row]) -> [LyricsAttributes.Row] {
-            rows.map { .init(id: $0.id, text: String($0.text.prefix(80))) }
+            rows.map { .init(id: $0.id, text: String($0.text.prefix(Self.maxTextLength))) }
         }
         var copy = self
-        copy.title = String(title.prefix(80))
-        copy.artist = String(artist.prefix(80))
+        copy.title = String(title.prefix(Self.maxTextLength))
+        copy.artist = String(artist.prefix(Self.maxTextLength))
         copy.previous = shortened(previous)
         copy.next = shortened(next)
         copy.current = Array(current.prefix(3))

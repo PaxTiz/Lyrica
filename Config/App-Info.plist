@@ -9,7 +9,7 @@
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>MenuBar Lyrics lit le morceau en cours et sa position dans Musique pour synchroniser les paroles.</string>
+	<string>MenuBar Lyrics reads the current song and its position in Music to sync the lyrics.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
