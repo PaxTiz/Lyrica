@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2730" version="1.7">
+   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4C5952000000000000000015" BuildableName="MenuBarLyrics.app" BlueprintName="MenuBarLyrics" ReferencedContainer="container:MenuBarLyrics.xcodeproj"/></BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+      <Testables><TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4C595200000000000000001E" BuildableName="MenuBarLyricsTests.xctest" BlueprintName="MenuBarLyricsTests" ReferencedContainer="container:MenuBarLyrics.xcodeproj"/></TestableReference></Testables>
+   </TestAction>
+   <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO">
+      <BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4C5952000000000000000015" BuildableName="MenuBarLyrics.app" BlueprintName="MenuBarLyrics" ReferencedContainer="container:MenuBarLyrics.xcodeproj"/></BuildableProductRunnable>
+      <CommandLineArguments><CommandLineArgument argument="--demo" isEnabled="NO"/></CommandLineArguments>
+   </LaunchAction>
+</Scheme>
