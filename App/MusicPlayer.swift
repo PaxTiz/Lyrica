@@ -36,11 +36,27 @@ final class MusicPlayer: PlayerSource {
         end timeout
         """)
 
-    private let favoriteScript = MusicPlayer.favoriteScript("return favorited of item 1 of theVersions")
+    private let favoriteScript = libraryScript("""
+        if theCopies is {} then return favorited of theTrack
+        return favorited of item 1 of theCopies
+        """)
+
+    private let playlistsScript = NSAppleScript(source: """
+        with timeout of 3 seconds
+            tell application id "com.apple.Music"
+                set thePlaylists to (every user playlist whose smart is false and special kind is none)
+                set theResult to {}
+                repeat with thePlaylist in thePlaylists
+                    set end of theResult to {persistent ID of thePlaylist, name of thePlaylist}
+                end repeat
+                return theResult
+            end tell
+        end timeout
+        """)
 
     /// A streamed song and its copy in the library are two different tracks. Once the copy exists, Music only
-    /// takes that one into account for the favorites.
-    private static func favoriteScript(_ action: String) -> NSAppleScript? {
+    /// takes that one into account for favorites and playlists.
+    private static func libraryScript(_ action: String) -> NSAppleScript? {
         NSAppleScript(source: """
             with timeout of 3 seconds
                 tell application id "com.apple.Music"
@@ -48,9 +64,8 @@ final class MusicPlayer: PlayerSource {
                     set theName to name of theTrack
                     set theArtist to artist of theTrack
                     set theAlbum to album of theTrack
-                    set theVersions to (every track of library playlist 1 ¬
+                    set theCopies to (every track of library playlist 1 ¬
                         whose name is theName and artist is theArtist and album is theAlbum)
-                    if theVersions is {} then set theVersions to {theTrack}
                     \(action)
                 end tell
             end timeout
@@ -116,11 +131,37 @@ final class MusicPlayer: PlayerSource {
     }
 
     func setFavorite(_ isFavorite: Bool) {
-        _ = run(Self.favoriteScript("""
-            repeat with theVersion in theVersions
-                set favorited of theVersion to \(isFavorite)
+        _ = run(Self.libraryScript("""
+            if theCopies is {} then set theCopies to {theTrack}
+            repeat with theCopy in theCopies
+                set favorited of theCopy to \(isFavorite)
             end repeat
             """))
+    }
+
+    func playlists() -> [Playlist] {
+        guard let result = run(playlistsScript), result.numberOfItems > 0 else { return [] }
+        return (1...result.numberOfItems).compactMap { index in
+            guard let item = result.atIndex(index), let id = item.atIndex(1)?.stringValue,
+                  let name = item.atIndex(2)?.stringValue else { return nil }
+            return Playlist(id: id, name: name)
+        }
+    }
+
+    func add(to playlist: Playlist) -> Bool {
+        run(Self.libraryScript("""
+            if theCopies is {} then return false
+            set thePlaylist to first user playlist whose persistent ID is "\(playlist.id)"
+            if not (exists (first track of thePlaylist ¬
+                whose name is theName and artist is theArtist and album is theAlbum)) then
+                duplicate item 1 of theCopies to thePlaylist
+            end if
+            return true
+            """))?.booleanValue ?? false
+    }
+
+    func addToLibrary() {
+        _ = run(Self.libraryScript("duplicate theTrack to (first source whose kind is library)"))
     }
 
     private var isRunning: Bool {

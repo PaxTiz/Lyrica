@@ -9,7 +9,7 @@
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>MenuBar Lyrics reads the current song and its position in Music to sync the lyrics, and changes your favorites when you click the heart.</string>
+	<string>MenuBar Lyrics reads the current song and its position in Music to sync the lyrics, and changes your favorites or playlists when you ask for it.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

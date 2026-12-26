@@ -1,5 +1,10 @@
 import Foundation
 
+struct Playlist: Identifiable, Equatable {
+    var id: String
+    var name: String
+}
+
 @MainActor
 protocol PlayerSource: AnyObject {
     var onChange: (() -> Void)? { get set }
@@ -13,4 +18,9 @@ protocol PlayerSource: AnyObject {
     /// Returns `nil` if the player does not know.
     func isFavorite() -> Bool?
     func setFavorite(_ isFavorite: Bool)
+    /// Only the playlists that songs can be added to.
+    func playlists() -> [Playlist]
+    /// Returns `false` if the current song is not in the library yet, which it must be first.
+    func add(to playlist: Playlist) -> Bool
+    func addToLibrary()
 }

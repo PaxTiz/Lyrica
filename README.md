@@ -10,6 +10,7 @@ another app's activity.
 - Current line in the menu bar, filling in word by word as it is sung
 - On click: artwork, title, song progress and up to 9 other lines around the current one
 - Heart button to add the song to your favorites in Music, or remove it
+- "Add to Playlist" in the app's menu
 - Tint taken from the album artwork
 - ●●● dots during instrumental breaks
 - Lyrics cached after the first listen
@@ -25,7 +26,8 @@ open /Applications/MenuBarLyrics.app
 ```
 
 Play a song in Music and accept the access request: the app uses it to read the title and playback
-position, and to change your favorites. To start the app with your Mac, add it in System Settings → General → Login Items.
+position, and to change your favorites and playlists. To start the app with your Mac, add it in System
+Settings → General → Login Items.
 
 To try the display without music or network access, quit the app, then run:
 
@@ -96,6 +98,7 @@ macOS 27.3 quirks to know before changing the code:
   under that limit. To check: `log stream --debug --predicate 'eventMessage CONTAINS "pended"'`.
 - **Buttons:** a `LiveActivityIntent` is never delivered to an app signed without a developer account, and a link
   closes the expanded view. The heart runs in the extension instead, which notifies the app.
+- **Playlists:** Music only accepts songs from the library, so a streamed song is added to the library first.
 - **Favorites:** adding one takes Music about 3 s, during which it loses other changes. `LyricsEngine` checks the
   result and tries again. A streamed song also has its own copy in the library, and removing the favorite only
   works on that copy.

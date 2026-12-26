@@ -26,6 +26,22 @@ struct MenuContent: View {
                 }
             }
         }
+        if !engine.playlists.isEmpty {
+            Menu("Add to Playlist") {
+                ForEach(engine.playlists) { playlist in
+                    Button { engine.add(to: playlist) } label: {
+                        if engine.addedPlaylists.contains(playlist.id) {
+                            Label(playlist.name, systemImage: "checkmark")
+                        } else {
+                            Text(playlist.name)
+                        }
+                    }
+                }
+            }
+        }
+        if let problem = engine.playlistProblem {
+            Text(problem)
+        }
         Text(engine.status.label)
         if let problem = engine.activityProblem {
             Text(problem)

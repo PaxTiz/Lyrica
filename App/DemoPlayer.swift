@@ -22,6 +22,10 @@ final class DemoPlayer: PlayerSource {
     func isFavorite() -> Bool? { favorite }
     func setFavorite(_ isFavorite: Bool) { favorite = isFavorite }
 
+    func playlists() -> [Playlist] { [Playlist(id: "1", name: "Demo Playlist"), Playlist(id: "2", name: "Another One")] }
+    func add(to playlist: Playlist) -> Bool { true }
+    func addToLibrary() {}
+
     func artwork() -> Data? {
         let image = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { rect in
             NSGradient(colors: [.systemPink, .systemOrange, .systemPurple])?.draw(in: rect, angle: 60)

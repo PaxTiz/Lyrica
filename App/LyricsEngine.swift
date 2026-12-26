@@ -34,6 +34,8 @@ final class LyricsEngine {
     /// Adding a favorite takes Music about 3 s, during which it silently loses any other change.
     private static let favoriteDelay: TimeInterval = 4
     private static let favoriteAttempts = 3
+    /// In seconds. Adding a streamed song to the library takes Music about 3 s.
+    private static let libraryTimeout = 10
     private static let rowLength = 30
     private static let maxMenuBarLength = 60
 
@@ -46,6 +48,10 @@ final class LyricsEngine {
     private(set) var currentLine: String?
     /// `nil` when nothing is playing, or when Music does not say.
     private(set) var isFavorite: Bool?
+    private(set) var playlists: [Playlist] = []
+    /// Playlists the current song was just added to.
+    private(set) var addedPlaylists: Set<Playlist.ID> = []
+    private(set) var playlistProblem: String?
     /// In seconds. Positive offsets show the lyrics earlier.
     private(set) var songOffset: TimeInterval = 0
     var globalOffset: TimeInterval {
@@ -177,6 +183,9 @@ final class LyricsEngine {
         track = newTrack
         favoriteTask?.cancel()
         favoriteTask = nil
+        playlists = player.playlists()
+        addedPlaylists = []
+        playlistProblem = nil
         songOffset = preferences.songOffset(for: newTrack)
         activity.allowRestart()
         loadLyrics(for: newTrack)
@@ -193,6 +202,9 @@ final class LyricsEngine {
         pausedSince = nil
         track = nil
         isFavorite = nil
+        playlists = []
+        addedPlaylists = []
+        playlistProblem = nil
         artwork = nil
         lines = []
         rebuildTimeline()
@@ -221,6 +233,31 @@ final class LyricsEngine {
             favoriteTask = nil
             isFavorite = player.isFavorite()
             render()
+        }
+    }
+
+    // MARK: Playlists
+
+    func add(to playlist: Playlist) {
+        guard let song = track else { return }
+        playlistProblem = nil
+        Task {
+            var isAdded = false
+            for attempt in 0...Self.libraryTimeout {
+                // The scripts work on the current song.
+                guard player.currentTrack()?.isSameSong(as: song) == true else { break }
+                isAdded = player.add(to: playlist)
+                if isAdded { break }
+                if attempt == 0 { player.addToLibrary() }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            log.info("Playlist: \(isAdded ? "added" : "failed", privacy: .public)")
+            guard song.isSameSong(as: track) else { return }
+            if isAdded {
+                addedPlaylists.insert(playlist.id)
+            } else {
+                playlistProblem = "Could not add the song to \(playlist.name)"
+            }
         }
     }
 
