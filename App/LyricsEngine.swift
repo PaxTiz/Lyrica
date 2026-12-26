@@ -286,7 +286,8 @@ final class LyricsEngine {
         let now = Date.now
         let position = lyricPosition(at: now)
         let frame = status.isSynced ? timeline.frame(at: position) : nil
-        let text = frame?.cue.text ?? (status == .loading ? "…" : track.title)
+        let cue = status.isSynced ? timeline.cue(at: position) : nil
+        let text = cue?.text ?? (status == .loading ? "…" : track.title)
         if currentLine != text { currentLine = text }
 
         let pausedTooLong = pausedSince.map { now.timeIntervalSince($0) > Self.pauseTimeout } ?? false

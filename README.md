@@ -88,10 +88,15 @@ macOS 27.3 quirks to know before changing the code:
   `LiveActivityController` briefly shows a transparent 1 px window, without taking focus.
 - **Width:** each compact region is limited to about 110 pt, which is why long lines are split.
 - **Fill:** a timed `ProgressView` does not work as a mask. Each word is a strip with its own animation
-  delay instead, so one update schedules about a second of singing. A segment must first appear empty.
+  delay instead, so one update schedules up to 2 s of singing. A segment must first appear empty, which is
+  why the next line and the next chunks are sent in advance, hidden.
+- **Update limit:** after 240 updates, macOS calls the activity "chatty" and accepts one update per second.
+  It drops or delays the others, which shows as late lyrics after about 2 minutes. `Timeline.updates` stays
+  under that limit. To check: `log stream --debug --predicate 'eventMessage CONTAINS "pended"'`.
 - **Latency:** an update takes about 0.2 s to show up. `LyricsEngine.displayLatency` compensates for it.
 - **Choosing lyrics:** LRCLIB often has several versions of a song, some of them out of sync. `LyricsService`
   keeps the one whose timing agrees best with the others, and prefers word-level timing.
 - **Size:** an activity's state is limited to 4 KB, artwork included.
 - **Extension cache:** macOS keeps using the old version if the build number does not change. `build.sh`
-  sets a new one every time.
+  sets a new one every time. A widget process that is already running can still survive an update: if the
+  activity does not show up after changing `LyricsAttributes`, quit the app and run `pkill -x LyricsWidget`.

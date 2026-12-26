@@ -21,8 +21,8 @@ struct LyricsStateBuilder {
             artist: track.artist,
             artwork: artwork?.thumbnail,
             accent: artwork?.accent,
-            current: [segment],
-            compact: [segment],
+            current: .init(id: -1, rows: [segment]),
+            compact: [.init(id: -1, show: 0, segments: [segment])],
             start: start,
             end: start + max(track.duration, 1),
             pausedAt: pausedAt
@@ -31,19 +31,29 @@ struct LyricsStateBuilder {
 
     func state(for frame: Timeline.Frame, in timeline: Timeline, at position: TimeInterval) -> LyricsState {
         let cue = frame.cue
-        let chunks = width == .wide ? frame.chunk.halves : [frame.chunk]
-        let frozen = pausedAt == nil ? nil : Timeline.Window(from: position, until: position)
+        let from = max(position, frame.window.from)
+        let frozen = pausedAt == nil ? nil : Timeline.Window(from: from, until: from + 0.001)
 
         var state = state(message: cue.text)
         state.isSynced = true
         state.previous = rows(timeline.cues[..<cue.id].filter { !$0.isBreak }.suffix(Self.previousCount))
-        state.currentID = cue.id
-        state.current = cue.rows.map { .init($0, font: .systemFont(ofSize: LyricsFontSize.expanded, weight: .bold)) }
-        state.currentWindow = .init(frozen ?? frame.rowsWindow)
+        state.current = block(cue)
+        state.upcoming = frame.upcoming.map(block)
         state.next = rows(timeline.cues[(cue.id + 1)...].lazy.filter { !$0.isBreak }.prefix(Self.nextCount))
-        state.compact = chunks.map { .init($0, font: .systemFont(ofSize: LyricsFontSize.compact, weight: .semibold)) }
-        state.compactWindow = .init(frozen ?? frame.chunkWindow)
+        state.compact = frame.chunks.map(chunk)
+        state.window = .init(frozen ?? frame.window)
         return state
+    }
+
+    private func block(_ cue: Cue) -> LyricsAttributes.Block {
+        let font = NSFont.systemFont(ofSize: LyricsFontSize.expanded, weight: .bold)
+        return .init(id: cue.id, rows: cue.rows.map { .init($0, font: font) })
+    }
+
+    private func chunk(_ chunk: Timeline.Chunk) -> LyricsAttributes.Chunk {
+        let font = NSFont.systemFont(ofSize: LyricsFontSize.compact, weight: .semibold)
+        let segments = width == .wide ? chunk.segment.halves : [chunk.segment]
+        return .init(id: chunk.id, show: chunk.show.milliseconds, segments: segments.map { .init($0, font: font) })
     }
 
     private func rows(_ cues: some Sequence<Cue>) -> [LyricsAttributes.Row] {
@@ -73,7 +83,7 @@ extension LyricsAttributes.Segment {
             let duration = (part.end - part.start) / Double(count)
             for index in 0..<count {
                 let end = position + (target - position) * Double(index + 1) / Double(count)
-                let start = part.start + duration * Double(index)
+                let start = part.start - segment.start + duration * Double(index)
                 strips.append(.init(end: Int(end.rounded()), start: start.milliseconds, duration: duration.milliseconds))
             }
             position = target

@@ -55,22 +55,32 @@ private struct LyricsLines: View {
     /// Fixed, so that the card does not change size with every line.
     private var height: CGFloat? { state.isSynced ? 292 : nil }
 
+    /// The upcoming line waits in the same place, invisible and without height.
     private var currentLine: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            ForEach(state.current) { segment in
-                KaraokeText(
-                    segment: segment,
-                    window: state.currentWindow,
-                    state: state,
-                    font: .system(size: LyricsFontSize.expanded, weight: .bold),
-                    color: .white,
-                    minimumScale: 0.7
-                )
+        ZStack(alignment: .topLeading) {
+            ForEach([state.current, state.upcoming].compactMap(\.self)) { block in
+                let isCurrent = block.id == state.current.id
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(block.rows) { segment in
+                        KaraokeText(
+                            segment: segment,
+                            state: state,
+                            font: .system(size: LyricsFontSize.expanded, weight: .bold),
+                            color: .white,
+                            minimumScale: 0.7
+                        )
+                    }
+                }
+                .padding(.vertical, 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: isCurrent ? nil : 0, alignment: .top)
+                .opacity(isCurrent ? 1 : 0)
+                .offset(y: isCurrent ? 0 : 20)
+                .accessibilityHidden(!isCurrent)
+                // The previous line reappears above, so fading it out here would only overlap the new one.
+                .transition(.identity)
             }
         }
-        .padding(.vertical, 2)
-        .id(state.currentID)
-        .transition(.push(from: .bottom))
     }
 
     private func neighbor(_ row: LyricsAttributes.Row, opacity: Double) -> some View {
@@ -80,7 +90,8 @@ private struct LyricsLines: View {
             .lineLimit(1)
             .minimumScaleFactor(0.85)
             .id(row.id)
-            .transition(.push(from: .bottom))
+            // A line that leaves the list is already displayed in the center, so fading it out would overlap.
+            .transition(.asymmetric(insertion: .opacity, removal: .identity))
     }
 }
 

@@ -24,30 +24,58 @@ struct TimelineTests {
     }
 
     @Test func balancesChunksWithoutCuttingWords() {
-        let cue = timeline([LyricLine(time: 0, text: "Then another one that keeps the beat", end: 3)]).cues[0]
-        #expect(cue.chunks.map(\.text) == ["Then another one", "that keeps the beat"])
-        #expect(cue.chunks[1].show <= cue.chunks[1].start)
-        #expect(cue.chunks[1].halves.map(\.text) == ["that keeps", "the beat"])
+        let chunks = timeline([LyricLine(time: 0, text: "Then another one that keeps the beat", end: 3)]).chunks.map(\.segment)
+        #expect(chunks.prefix(2).map(\.text) == ["Then another one", "that keeps the beat"])
+        #expect(chunks[1].show <= chunks[1].start)
+        #expect(chunks[1].halves.map(\.text) == ["that keeps", "the beat"])
     }
 
-    @Test func startsEmptyThenFills() throws {
-        let timeline = timeline([LyricLine(time: 0, text: "One two three", end: 3)])
-        let appearing = try #require(timeline.frame(at: 0))
-        #expect(appearing.rowsWindow.until == 0)
-        let singing = try #require(timeline.frame(at: 0.3))
-        #expect(singing.rowsWindow.from == 0.3 && singing.rowsWindow.until > 0.3)
-    }
-
-    @Test func coversEveryWordWithoutLongAnimations() throws {
-        let timeline = timeline([LyricLine(time: 0, text: "A line that is long enough to last", end: 8)])
-        var position = 0.0
-        while let next = timeline.nextEvent(after: position), next < timeline.cues[0].line.end {
-            #expect(next - position <= 1.001)
-            let frame = try #require(timeline.frame(at: position))
-            #expect(frame.rowsWindow.until >= next || position == 0)
-            position = next
+    /// Rap: several chunks per line, and lines of about a second.
+    private var fastSong: Timeline {
+        let gaps = [1.3, 0.6, 2.4, 1.0, 0.4, 0.4, 1.9, 3.1, 2.15, 9, 1.2]
+        var time = 0.5
+        let lines = (0..<60).map { index in
+            defer { time += gaps[index % gaps.count] }
+            return LyricLine(time: time, text: "Line \(index) with quite a lot of words to sing quickly")
         }
-        #expect(position > 0)
+        return timeline(lines, duration: time + 10)
+    }
+
+    @Test func neverSendsMoreThanOneUpdatePerSecond() {
+        let updates = fastSong.updates
+        let steps = zip(updates, updates.dropFirst()).map { $1 - $0 }
+        #expect(steps.allSatisfy { $0 > 1.04 && $0 < Timeline.maximumStep + 0.001 })
+    }
+
+    @Test func showsFastLinesWithoutFallingBehind() throws {
+        let timeline = fastSong
+        for update in timeline.updates {
+            let frame = try #require(timeline.frame(at: update))
+            #expect(frame.cue.id == timeline.cue(at: update)?.id)
+        }
+        for cue in timeline.cues {
+            let shown = try #require(timeline.updates.first { $0 >= cue.show - 0.001 })
+            #expect(shown - cue.show <= Timeline.minimumStep)
+        }
+    }
+
+    @Test func sendsChunksBeforeTheyAppear() throws {
+        let timeline = fastSong
+        for (previous, update) in zip(timeline.updates, timeline.updates.dropFirst()) {
+            let sent = try #require(timeline.frame(at: previous)).chunks.map(\.id)
+            let frame = try #require(timeline.frame(at: update))
+            let appearing = frame.chunks.filter { $0.show >= update && $0.show < frame.window.until }
+            #expect(sent.count == 5 || appearing.allSatisfy { sent.contains($0.id) })
+        }
+    }
+
+    @Test func coversEveryMoment() throws {
+        let timeline = timeline([LyricLine(time: 0, text: "A line that is long enough to last", end: 8)])
+        for (update, next) in zip(timeline.updates, timeline.updates.dropFirst()) {
+            let window = try #require(timeline.frame(at: update)).window
+            #expect(window.from == update && window.until > next)
+        }
+        #expect(timeline.updates.count > 3)
     }
 
     @Test func findsNearestStart() {
