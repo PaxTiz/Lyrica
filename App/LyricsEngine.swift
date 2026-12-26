@@ -31,6 +31,9 @@ final class LyricsEngine {
     /// Safety net, as song changes normally come with a notification.
     private static let trackCheckInterval: TimeInterval = 10
     private static let pauseTimeout: TimeInterval = 120
+    /// Adding a favorite takes Music about 3 s, during which it silently loses any other change.
+    private static let favoriteDelay: TimeInterval = 4
+    private static let favoriteAttempts = 3
     private static let rowLength = 30
     private static let maxMenuBarLength = 60
 
@@ -41,6 +44,8 @@ final class LyricsEngine {
     }
     private(set) var needsAutomationPermission = false
     private(set) var currentLine: String?
+    /// `nil` when nothing is playing, or when Music does not say.
+    private(set) var isFavorite: Bool?
     /// In seconds. Positive offsets show the lyrics earlier.
     private(set) var songOffset: TimeInterval = 0
     var globalOffset: TimeInterval {
@@ -78,6 +83,8 @@ final class LyricsEngine {
     @ObservationIgnored private var napAssertion: (any NSObjectProtocol)?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
+    @ObservationIgnored private var favoriteTask: Task<Void, Never>?
+    @ObservationIgnored private var favoriteObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var artworkTask: Task<Void, Never>?
 
     init(player: any PlayerSource) {
@@ -101,6 +108,12 @@ final class LyricsEngine {
     // MARK: Life cycle
 
     func start() {
+        favoriteObserver = DistributedNotificationCenter.default().addObserver(
+            forName: FavoriteRequest.notification, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let request = FavoriteRequest(notification) else { return }
+            MainActor.assumeIsolated { self?.setFavorite(request.isFavorite, forSong: request.song) }
+        }
         player.onChange = { [weak self] in
             self?.nextTrackCheck = .distantPast
             self?.refresh()
@@ -154,12 +167,16 @@ final class LyricsEngine {
             nextTrackCheck = .now + Self.trackCheckInterval
             guard let current = player.currentTrack() else { return clear() }
             if !current.isSameSong(as: track) { change(to: current) }
+            // Checked regularly, as it can also be changed in Music.
+            if favoriteTask == nil { isFavorite = player.isFavorite() }
         }
         render()
     }
 
     private func change(to newTrack: Track) {
         track = newTrack
+        favoriteTask?.cancel()
+        favoriteTask = nil
         songOffset = preferences.songOffset(for: newTrack)
         activity.allowRestart()
         loadLyrics(for: newTrack)
@@ -169,15 +186,42 @@ final class LyricsEngine {
     private func clear() {
         lyricsTask?.cancel()
         artworkTask?.cancel()
+        favoriteTask?.cancel()
+        favoriteTask = nil
         clock = PlaybackClock()
         isPlaying = false
         pausedSince = nil
         track = nil
+        isFavorite = nil
         artwork = nil
         lines = []
         rebuildTimeline()
         status = .idle
         render()
+    }
+
+    // MARK: Favorite
+
+    /// `song` is the title that was on display, possibly shortened.
+    func setFavorite(_ newValue: Bool, forSong song: String) {
+        guard track?.title.hasPrefix(song) == true, isFavorite != nil else { return }
+        isFavorite = newValue
+        render()
+        // A click during a change is taken into account when that change is over.
+        guard favoriteTask == nil else { return }
+        favoriteTask = Task {
+            for _ in 0..<Self.favoriteAttempts {
+                guard let wanted = isFavorite, player.currentTrack()?.isSameSong(as: track) == true else { break }
+                player.setFavorite(wanted)
+                log.info("Favorite: \(wanted)")
+                try? await Task.sleep(for: .seconds(Self.favoriteDelay))
+                guard !Task.isCancelled else { return }
+                if player.isFavorite() == isFavorite { break }
+            }
+            favoriteTask = nil
+            isFavorite = player.isFavorite()
+            render()
+        }
     }
 
     // MARK: Lyrics and artwork
@@ -296,7 +340,8 @@ final class LyricsEngine {
             return
         }
         let builder = LyricsStateBuilder(
-            track: track, artwork: artwork, width: compactWidth, start: stableStart(at: now), pausedAt: pausedSince
+            track: track, artwork: artwork, isFavorite: isFavorite, width: compactWidth,
+            start: stableStart(at: now), pausedAt: pausedSince
         )
         activity.show(frame.map { builder.state(for: $0, in: timeline, at: position) } ?? builder.state(message: text))
     }

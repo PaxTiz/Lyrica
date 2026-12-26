@@ -20,6 +20,11 @@ struct MenuContent: View {
         if let track = engine.track {
             Text(track.title)
             Text(track.artist)
+            if let isFavorite = engine.isFavorite {
+                Button(isFavorite ? "Remove from Favorites" : "Add to Favorites") {
+                    engine.setFavorite(!isFavorite, forSong: track.title)
+                }
+            }
         }
         Text(engine.status.label)
         if let problem = engine.activityProblem {

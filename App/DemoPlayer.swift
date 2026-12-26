@@ -18,6 +18,10 @@ final class DemoPlayer: PlayerSource {
 
     func currentTrack() -> Track? { track }
 
+    private var favorite = false
+    func isFavorite() -> Bool? { favorite }
+    func setFavorite(_ isFavorite: Bool) { favorite = isFavorite }
+
     func artwork() -> Data? {
         let image = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { rect in
             NSGradient(colors: [.systemPink, .systemOrange, .systemPurple])?.draw(in: rect, angle: 60)

@@ -10,6 +10,7 @@ struct LyricsStateBuilder {
 
     let track: Track
     let artwork: Artwork?
+    let isFavorite: Bool?
     let width: CompactWidth
     let start: Date
     let pausedAt: Date?
@@ -21,6 +22,7 @@ struct LyricsStateBuilder {
             artist: track.artist,
             artwork: artwork?.thumbnail,
             accent: artwork?.accent,
+            isFavorite: isFavorite,
             current: .init(id: -1, rows: [segment]),
             compact: [.init(id: -1, show: 0, segments: [segment])],
             start: start,

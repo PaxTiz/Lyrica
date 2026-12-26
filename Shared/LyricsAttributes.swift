@@ -51,6 +51,8 @@ struct LyricsAttributes: ActivityAttributes {
         var artwork: Data?
         /// Main color of the artwork, as 0xRRGGBB.
         var accent: UInt32?
+        /// `nil` when Music does not say.
+        var isFavorite: Bool?
 
         var previous: [Row] = []
         var current: Block

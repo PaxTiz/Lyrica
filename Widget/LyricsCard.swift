@@ -22,6 +22,7 @@ struct LyricsCard: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
+            FavoriteButton(state: state)
             Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
                 .foregroundStyle(state.accentColor)
                 .accessibilityLabel(state.isPlaying ? "Playing" : "Paused")

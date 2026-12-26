@@ -10,4 +10,7 @@ protocol PlayerSource: AnyObject {
     func reading() -> PlaybackReading?
     func currentTrack() -> Track?
     func artwork() -> Data?
+    /// Returns `nil` if the player does not know.
+    func isFavorite() -> Bool?
+    func setFavorite(_ isFavorite: Bool)
 }

@@ -36,6 +36,27 @@ final class MusicPlayer: PlayerSource {
         end timeout
         """)
 
+    private let favoriteScript = MusicPlayer.favoriteScript("return favorited of item 1 of theVersions")
+
+    /// A streamed song and its copy in the library are two different tracks. Once the copy exists, Music only
+    /// takes that one into account for the favorites.
+    private static func favoriteScript(_ action: String) -> NSAppleScript? {
+        NSAppleScript(source: """
+            with timeout of 3 seconds
+                tell application id "com.apple.Music"
+                    set theTrack to current track
+                    set theName to name of theTrack
+                    set theArtist to artist of theTrack
+                    set theAlbum to album of theTrack
+                    set theVersions to (every track of library playlist 1 ¬
+                        whose name is theName and artist is theArtist and album is theAlbum)
+                    if theVersions is {} then set theVersions to {theTrack}
+                    \(action)
+                end tell
+            end timeout
+            """)
+    }
+
     init() {
         observer = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.Music.playerInfo"), object: nil, queue: .main
@@ -88,6 +109,18 @@ final class MusicPlayer: PlayerSource {
 
     func artwork() -> Data? {
         run(artworkScript)?.data
+    }
+
+    func isFavorite() -> Bool? {
+        run(favoriteScript)?.booleanValue
+    }
+
+    func setFavorite(_ isFavorite: Bool) {
+        _ = run(Self.favoriteScript("""
+            repeat with theVersion in theVersions
+                set favorited of theVersion to \(isFavorite)
+            end repeat
+            """))
     }
 
     private var isRunning: Bool {
